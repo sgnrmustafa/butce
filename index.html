@@ -292,7 +292,7 @@ td:first-child{white-space:normal}
   <h2>Dönemlere göre harcama ve birikim</h2>
   <div class="bars" id="rBars"></div>
   <div class="xl" id="rX"></div>
-  <div class="lg"><span><i style="background:var(--sky)"></i>Değişken harcama</span><span><i style="background:#4f7fa8"></i>Sabit, taksit, yıllık pay</span><span><i style="background:var(--ok)"></i>Birikim</span><span><i style="border-top:2px dashed var(--pink);height:0;width:16px;background:none"></i>Hedef</span></div>
+  <div class="lg"><span><i style="background:var(--sky)"></i>Değişken harcama</span><span><i style="background:#4f7fa8"></i>Sabit, taksit, yıllık pay, tek seferlik</span><span><i style="background:var(--ok)"></i>Birikim</span><span><i style="border-top:2px dashed var(--pink);height:0;width:16px;background:none"></i>Hedef</span></div>
 </section>
 <section class="w">
   <h2 id="rCmpT">Kategoriler: bu dönem ve önceki</h2>
@@ -324,6 +324,8 @@ td:first-child{white-space:normal}
 .fx input{min-height:40px}
 .tkr{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ooF{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1.1fr) auto;gap:8px;margin-top:8px}
+@media(max-width:640px){.ooF{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ooF input:first-child{grid-column:1/-1}}
 .pinf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;margin-top:8px}
 </style>
 <header class="w hero" style="padding-bottom:10px"><div class="lbl">Ayarlar</div></header>
@@ -337,6 +339,10 @@ td:first-child{white-space:normal}
     <h2 style="margin-top:22px">Kalan eski taksitler</h2>
     <div id="tkList"></div>
     <p class="note">Halkbank ekstrelerinden gelen eski alışverişlerin kalan taksitleri. Her dönemin harcanabilir tutarından otomatik düşülür.</p>
+    <h2 style="margin-top:22px">Tek seferlik ödemeler</h2>
+    <div id="ooList"></div>
+    <form class="ooF" id="ooF"><input id="ooN" placeholder="Ne için?" aria-label="Ödeme adı" required><input id="ooA" inputmode="decimal" placeholder="Tutar ₺" aria-label="Tutar" required><input id="ooD" type="date" aria-label="Tarih" required><button class="btn gh" type="submit">Ekle</button></form>
+    <p class="note">Eski bir borcun kapanması gibi, bir kereye mahsus ödemeler. Ödendiği dönemin birikiminden düşülür, harcama bütçeni değiştirmez.</p>
   </div>
   <div>
     <div class="hd"><h2>Sabit aylık giderler</h2><span class="mut num" id="fxTot"></span></div>
@@ -378,17 +384,17 @@ const CATS=[
 const HIST=Object.fromEntries(CATS);
 const OLD_TK=[['2027-01-10',25801.6],['2027-02-10',9223.98],['2027-03-10',6058.13],['2027-04-10',3162.28],['2027-05-10',3162.28]];
 const DEF_ANNUAL=[{id:'mtv',n:'MTV',a:6014,m:7},{id:'hdi',n:'HDI Sigorta',a:12824,m:8},{id:'ana',n:'Anadolu Sigorta',a:12000,m:8},{id:'srv',n:'Araç bakımı / servis',a:15867,m:9}];
-const DEF={v:3,income:107948,goal:20000,day:15,cut:10,start:'2026-12-15',budgets:{},roll:{},pots:[],wish:[],annual:DEF_ANNUAL,fixed:[
- {n:'Ev kirası (elden)',a:13000,on:true}, {n:'Claude',a:1250,on:true},{n:'Vodafone',a:770,on:true},{n:'Digiturk',a:349,on:true},{n:'Netflix',a:290,on:true},
- {n:'Google One',a:180,on:true},{n:'Nexus Mods',a:180,on:true},{n:'YouTube Premium',a:120,on:true},{n:'Spotify',a:115,on:true},
- {n:'Amazon Prime',a:70,on:true},{n:'AgeSA BES',a:5000,on:false}]};
+const DEF={v:4,income:107948,goal:20000,day:15,cut:10,start:'2026-12-15',budgets:{},roll:{},pots:[],wish:[],oneoff:[],annual:DEF_ANNUAL,fixed:[
+ {n:'Kira',a:13000,on:true},{n:'İnternet',a:689,on:true},{n:'Telefon',a:490,on:true},{n:'AgeSA BES',a:5000,on:true},{n:'Netflix',a:390,on:true},
+ {n:'Google One',a:180,on:true},{n:'Spotify',a:115,on:true},{n:'Amazon',a:70,on:true},{n:'Youtube',a:135,on:true},{n:'Hepsiburada',a:70,on:true},{n:'Claude',a:1250,on:true}]};
+const SEED_OO={id:'oo-dec26',n:'Halkbank kart ekstresi (takipten önceki harcamalar)',a:49500.41,d:'2026-12-21'};
 const AY=['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
 const AYU=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
 const CARD='Halkbank kart';
 let P=JSON.parse(JSON.stringify(DEF)),E=[],off=0,cat='Market',typ='exp',editing=null,tab='ay';
 try{const p=localStorage.getItem('bp-plan');if(p){const sp=JSON.parse(p);P=Object.assign({},JSON.parse(JSON.stringify(DEF)),sp);P.v=sp.v||0}const e=localStorage.getItem('bp-exp');if(e)E=JSON.parse(e)}catch(e){}
 P.roll=P.roll||{};P.pots=P.pots||[];P.cut=P.cut||10;
-function migrate(){if(!P.v||P.v<3){if(!P.fixed.some(f=>/kira/i.test(f.n)))P.fixed.unshift({n:'Ev kirası (elden)',a:13000,on:true});if(!P.annual)P.annual=JSON.parse(JSON.stringify(DEF_ANNUAL));P.v=3}P.wish=P.wish||[];P.annual=P.annual||[];P.pots=P.pots||[];P.roll=P.roll||{}}
+function migrate(){if(!P.v||P.v<3){if(!P.fixed.some(f=>/kira/i.test(f.n)))P.fixed.unshift({n:'Ev kirası (elden)',a:13000,on:true});if(!P.annual)P.annual=JSON.parse(JSON.stringify(DEF_ANNUAL));P.v=3}if(P.v<4){P.oneoff=P.oneoff||[];if(!P.oneoff.some(o=>o.id===SEED_OO.id))P.oneoff.push(Object.assign({},SEED_OO));P.v=4}P.oneoff=P.oneoff||[];P.wish=P.wish||[];P.annual=P.annual||[];P.pots=P.pots||[];P.roll=P.roll||{}}
 migrate();
 
 const $=id=>document.getElementById(id);
@@ -433,8 +439,9 @@ function calc(c,rollIn){
   const pk={},rollOut={};let proj=0,ro=0;
   CATS.forEach(([k])=>{const s=spentBy[k]||0,b=bud[k];pk[k]=past?s:el>=5?Math.max(s,s/el*total):Math.max(s,b);
     rollOut[k]=P.roll[k]?Math.max(0,b-pk[k]):0;ro+=rollOut[k];proj+=pk[k]});
-  const avail=P.income+extra+rin-fx-tk-an;
-  return{c,L,extra,extraSav,goal,spentBy,spent,fx,tk,an,spendable:base+rin,bud,rollIn,rin,total,el,left,past,
+  const oo=P.oneoff.filter(o=>inC(pd(o.d),c)).reduce((s,o)=>s+(+o.a||0),0);
+  const avail=P.income+extra+rin-fx-tk-an-oo;
+  return{c,L,extra,extraSav,goal,spentBy,spent,fx,tk,an,oo,spendable:base+rin,bud,rollIn,rin,total,el,left,past,
     proj:avail-proj-ro,now:avail-spent-(past?ro:0),rollOut,ro};
 }
 let CY=[];
@@ -464,6 +471,9 @@ function renderAy(){
   else if(!cur)msg=`Hedefin ${tl(G)}. Bu dönem için harcanabilir tutar ${tl(R.spendable)}.`;
   else if(R.el<5)msg=rest>=0?`Hedefin ${tl(G)}. Bütçende ${tl(rest)} kaldı. Günde ${tl(perDay)} harcarsan hedefe ulaşırsın.`:`Bütçeyi ${tl(-rest)} aştın, hedefinden bu kadar eksik biriktireceksin.`;
   else msg=val>=G-1?`Günde ortalama ${tl(R.spent/R.el)} harcıyorsun, hedefin (${tl(G)}) üstündesin. Kalan ${R.left} günde günde ${tl(Math.max(0,perDay))} harcayabilirsin.`:rest>0?`Günde ortalama ${tl(R.spent/R.el)} harcıyorsun. Bu hızla hedefin ${tl(G-val)} gerisinde kalırsın. Hedefe ulaşmak için kalan ${R.left} günde günde ${tl(perDay)} harca.`:`Bu dönemin bütçesini ${tl(-rest)} aştın.`;
+  if(R.oo>0){const its=P.oneoff.filter(o=>inC(pd(o.d),c)).map(o=>o.n).join(', ');
+    msg=past?`Bu dönem tek seferlik ${tl(R.oo)} ödeme yapıldı (${its}). Birikim bu yüzden ${val<0?'eksiye düştü':'düşük kaldı'}.`
+      :`Bu dönem tek seferlik ${tl(R.oo)} ödeme var (${its}). Bu yüzden dönem sonu birikimin ${tl(val)} görünüyor; hedefin sonraki dönemden itibaren geçerli. Bütçende ${tl(Math.max(0,rest))} kaldı${R.left>0?`, günde ${tl(Math.max(0,perDay))} harcarsan bütçede kalırsın`:''}.`}
   if(R.ro>0&&!past&&cur)msg+=` Devreden kategorilerde kalacak ${tl(R.ro)} sonraki döneme aktarılacak.`;
   $('heroMsg').textContent=msg;
   const S=Math.max(R.spendable,R.spent,1);
@@ -567,8 +577,8 @@ function renderRapor(){
     const v=cur.past?cur.now:cur.proj;
     $('rTitle').textContent=list.length<2?`İlk dönemin: ${tl(cur.spent)} harcandı, tahmini birikim ${tl(v)}.`:`Bu dönem ${tl(cur.spent)} harcadın; önceki dönem ${tl(prev.spent)}${cur.spent>prev.spent?' — daha fazla':' — daha az'}.`;
   }
-  const mx=Math.max(1,...list.map(r=>Math.max(r.spent+r.fx+r.tk+r.an+Math.max(0,r.past?r.now:r.proj),r.goal)));
-  $('rBars').innerHTML=list.map(r=>{const sv=Math.max(0,r.past?r.now:r.proj),fx=r.fx+r.tk+r.an,tot=r.spent+fx+sv;
+  const mx=Math.max(1,...list.map(r=>Math.max(r.spent+r.fx+r.tk+r.an+r.oo+Math.max(0,r.past?r.now:r.proj),r.goal)));
+  $('rBars').innerHTML=list.map(r=>{const sv=Math.max(0,r.past?r.now:r.proj),fx=r.fx+r.tk+r.an+r.oo,tot=r.spent+fx+sv;
     return `<div class="bc"><div class="v num">${tl(sv)}</div><div class="st" style="height:${tot/mx*100}%"><i style="height:${fx/tot*100}%;background:#4f7fa8"></i><i style="height:${r.spent/tot*100}%;background:var(--sky)"></i><i style="height:${sv/tot*100}%;background:var(--ok)"></i></div><div class="gl" style="bottom:${r.goal/mx*100}%"></div></div>`}).join('')||'<p class="empty">Henüz dönem yok.</p>';
   $('rX').innerHTML=list.map(r=>`<span>${AY[r.c.s.getMonth()]} ${String(r.c.s.getFullYear()).slice(2)}${r.past?'':'*'}</span>`).join('');
   // compare
@@ -607,6 +617,7 @@ function renderAyar(){
   $('tkList').innerHTML=OLD_TK.map(([d,a])=>{const dd=pd(d);return `<div class="tkr"><span>${AYU[dd.getMonth()]} ${dd.getFullYear()} ekstresi</span><span class="num">${tl(a)}</span></div>`}).join('');
   $('anTot').textContent=`yılda ${tl(P.annual.reduce((s,x)=>s+(+x.a||0),0))} · ayda ${tl(annMonthly())}`;
   if(!$('anEd').contains(document.activeElement))$('anEd').innerHTML=P.annual.map((x,i)=>`<div class="ane"><input data-an="${i}" value="${esc(x.n)}" aria-label="Gider adı"><input data-aa="${i}" inputmode="decimal" class="num" value="${x.a}" aria-label="${esc(x.n)} yıllık tutar"><select data-am="${i}" aria-label="${esc(x.n)} ödeme ayı">${AYU.map((m,j)=>`<option value="${j+1}"${x.m===j+1?' selected':''}>${m}</option>`).join('')}</select><button class="x" data-ar="${i}" aria-label="Kaldır">×</button></div>`).join('');
+  $('ooList').innerHTML=P.oneoff.slice().sort((a,b)=>a.d.localeCompare(b.d)).map(o=>{const d=pd(o.d);return `<div class="tkr" style="align-items:center"><span>${esc(o.n)}<br><span class="mut" style="font-size:13px">${d.getDate()} ${AYU[d.getMonth()]} ${d.getFullYear()}</span></span><span style="display:flex;gap:6px;align-items:center"><span class="num">${tl(o.a)}</span><button class="x" data-oo="${esc(o.id)}" aria-label="${esc(o.n)} sil">×</button></span></div>`}).join('')||'<p class="empty">Yok.</p>';
   const has=!!pinHash();$('pinState').textContent=has?'PIN kilidi açık.':'PIN kilidi kapalı.';$('pinOff').hidden=!has;
 }
 
@@ -694,6 +705,8 @@ $('fx').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)
 $('anEd').addEventListener('change',e=>{const t=e.target;if(t.dataset.an!=null)P.annual[+t.dataset.an].n=t.value;if(t.dataset.aa!=null){const v=num(t.value);P.annual[+t.dataset.aa].a=v>=0?v:0}if(t.dataset.am!=null)P.annual[+t.dataset.am].m=+t.value;local();t.blur();render()});
 $('anEd').addEventListener('click',e=>{const b=e.target.closest('[data-ar]');if(!b)return;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Sil?';b.style.cssText+=';width:auto;padding:0 10px;font-size:15px;color:var(--pink)';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent='×';b.style.width='';b.style.padding='';b.style.fontSize='';b.style.color=''}},4000);return}b.blur();P.annual.splice(+b.dataset.ar,1);local();render()});
 $('anAdd').addEventListener('click',()=>{P.annual.push({id:uid(),n:'Yeni yıllık gider',a:0,m:today().getMonth()+1});local();render();const ins=$('anEd').querySelectorAll('[data-an]');ins[ins.length-1].focus();ins[ins.length-1].select()});
+$('ooList').addEventListener('click',e=>{const b=e.target.closest('[data-oo]');if(!b)return;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Sil?';b.style.cssText+=';width:auto;padding:0 10px;font-size:15px;color:var(--pink)';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent='×';b.style.width='';b.style.padding='';b.style.fontSize='';b.style.color=''}},4000);return}b.blur();P.oneoff=P.oneoff.filter(o=>o.id!==b.dataset.oo);local();render()});
+$('ooF').addEventListener('submit',e=>{e.preventDefault();const a=num($('ooA').value);if(!(a>0)){toast('Tutar gir.','warn');return}P.oneoff.push({id:uid(),n:$('ooN').value.trim(),a,d:$('ooD').value||iso(today())});local();e.target.reset();render();toast('Tek seferlik ödeme eklendi.')});
 $('fxAdd').addEventListener('click',()=>{P.fixed.push({n:'Yeni gider',a:0,on:true});local();render();const ins=$('fx').querySelectorAll('[data-n]');ins[ins.length-1].focus();ins[ins.length-1].select()});
 // export
 function dl(name,blob){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}
